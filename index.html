@@ -498,7 +498,10 @@
       };
       rule(6 * 60, 30);
     }
-    return { date, list, gross, pause, autoAdded, net, target: targetFor(date), holiday: holidayName(date), absence: absenceFor(date) };
+    // public holiday on a workday counts as worked (like the employer's journal: FT = 8,00)
+    const holiday = holidayName(date); const credit = holiday ? baseTarget(date) : 0;
+    net += credit;
+    return { date, list, gross, pause, autoAdded, net, credit, target: targetFor(date), holiday, absence: absenceFor(date) };
   }
   // ---------- holidays (Germany) ----------
   const holidayCache = {};
@@ -557,7 +560,7 @@
     return (Number(s.weekly) || 0) * 60 / s.workdays.length;
   }
   function targetFor(date) {
-    if (holidayName(date)) return 0;
+    if (holidayName(date)) return baseTarget(date);   // holiday on a workday: 8 h target, credited below
     const a = absenceFor(date);
     return baseTarget(date) * (a && ABS[a.type] ? ABS[a.type].factor : 1);
   }
@@ -744,7 +747,7 @@
   }
   function absenceRow(st) {
     let html = '';
-    if (st.holiday) html += `<div class="absence holiday"><span class="grow">${esc(st.holiday)}</span><span class="muted">Feiertag</span></div>`;
+    if (st.holiday) html += `<div class="absence holiday"><span class="grow">${esc(st.holiday)}</span><span class="muted">Feiertag${st.credit ? ` · ${fmtDur(st.credit)} angerechnet` : ""}</span></div>`;
     if (st.absence) {
       const a = ABS[st.absence.type] || { label: st.absence.type };
       html += `<div class="absence"><span class="grow">${a.label}${st.absence.note ? ` <span class="muted" style="font-weight:400">· ${esc(st.absence.note)}</span>` : ''}</span>
@@ -818,7 +821,7 @@
       const tags = [st.holiday, st.absence && ABS[st.absence.type] ? ABS[st.absence.type].label : null].filter(Boolean).map((t) => `<i>${esc(t)}</i>`);
       const times = st.list.map((e) => `${e.start}–${e.end || '…'}`).concat(tags).join(', ');
       const has = st.list.length > 0;
-      return `<tr class="${off ? 'off' : ''}${date === ymd(now()) ? ' today' : ''}"><td>${fmtDate(date)}</td><td>${times}</td><td class="r">${has ? Math.round(st.pause + st.autoAdded) + '′' : ''}</td><td class="r">${has ? `<b>${fmtDur(st.net)}</b>` : ''}</td></tr>`;
+      return `<tr class="${off ? 'off' : ''}${date === ymd(now()) ? ' today' : ''}"><td>${fmtDate(date)}</td><td>${times}</td><td class="r">${has ? Math.round(st.pause + st.autoAdded) + '′' : ''}</td><td class="r">${has || st.net ? `<b>${fmtDur(st.net)}</b>` : ''}</td></tr>`;
     });
     const prefix = `${first.getFullYear()}-${pad(first.getMonth() + 1)}`;
     renderMonthCc(prefix);
